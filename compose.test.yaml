@@ -1,0 +1,29 @@
+# Ambiente dos gates (scripts/gates.sh): banco próprio e descartável, sem porta publicada.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    # Dados em memória: cada execução começa com o banco vazio.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  test:
+    build: .
+    init: true
+    command: ["node", "--test", "--test-reporter=tap"]
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+      # Encurta o atraso do gateway simulado. Existe só no ambiente de testes.
+      GATEWAY_DELAY_FACTOR: "0.01"
+    depends_on:
+      db:
+        condition: service_healthy
