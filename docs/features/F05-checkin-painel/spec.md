@@ -42,8 +42,9 @@ Nenhuma tabela ou coluna nova. O check-in lê `tickets` por `code` e `event_id` 
 |---|---|---|
 | `GET /organizador/eventos/:id` | dono | Página de gestão da F02 acrescida do formulário de check-in (`action="/organizador/eventos/:id/checkin"`, campo `codigo`) e do painel. |
 | `POST /organizador/eventos/:id/checkin` | dono | Chama `checkIn` e responde `200` com a página de gestão: a mensagem, o formulário e o painel já atualizado. |
+| `GET /organizador/eventos/:id/checkin` | dono | É o endereço que fica no navegador depois do envio: responde `303` para `/organizador/eventos/:id`, sem fazer check-in. |
 
-Nas duas rotas, visitante recebe `303` para `/entrar` e participante `403` (restrição montada em `/organizador`); outro organizador recebe `404` de `loadOwnedEvent`, antes de o código ser lido, sem dado do evento e sem gravação.
+Nas três rotas, visitante recebe `303` para `/entrar` e participante `403` (restrição montada em `/organizador`); outro organizador recebe `404` de `loadOwnedEvent`, antes de o código ser lido, sem dado do evento e sem gravação.
 
 Formato no HTML:
 
