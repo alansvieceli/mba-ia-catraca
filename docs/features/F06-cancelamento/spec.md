@@ -40,8 +40,9 @@ Nenhuma tabela ou coluna nova. F06 usa o valor `cancelled` de `events.status` (F
 | `GET /organizador/eventos/:id` | dono | Publicado: acrescenta o formulário `action="/organizador/eventos/:id/cancelar"` com o botão "Cancelar evento". Rascunho: sem esse formulário. Cancelado: dados e situação "Cancelado", sem os formulários de edição, publicação e cancelamento; check-in e painel (F05) continuam. |
 | `POST /organizador/eventos/:id` | dono | Evento cancelado: `409` com "Evento cancelado não pode ser alterado", com corpo válido ou não; nada muda. Nos demais, a edição de F02 e F03. |
 | `POST /organizador/eventos/:id/publicar` | dono | Evento cancelado: `409` com "Evento cancelado não pode ser alterado". Nos demais, a publicação de F02. |
+| `GET /organizador/eventos/:id/cancelar` e `GET /organizador/eventos/:id/publicar` | dono | São os endereços que ficam no navegador depois de uma recusa: respondem `303` para `/organizador/eventos/:id`, sem cancelar nem publicar. |
 
-Nas quatro rotas, visitante recebe `303` para `/entrar` e participante `403` (restrição montada em `/organizador`); outro organizador, evento inexistente ou `id` inválido recebem `404` de `loadOwnedEvent`, sem dado do evento e sem alteração.
+Nas seis rotas, visitante recebe `303` para `/entrar` e participante `403` (restrição montada em `/organizador`); outro organizador, evento inexistente ou `id` inválido recebem `404` de `loadOwnedEvent`, sem dado do evento e sem alteração.
 
 ## Regras cobertas
 
