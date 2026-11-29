@@ -1,0 +1,9 @@
+# Plano: F06 Cancelamento
+
+Parte da F01 à F05 prontas. Decisões na [spec](spec.md). Os testes usam `node --test` com o banco de teste e rodam com `npm run gates`, com `GATEWAY_DELAY_FACTOR=0.01`.
+
+## Etapas
+
+1. `src/cancel.js` (`cancelEvent`) com a transação e o comando único dos ingressos. Fecha com `test/f06-cancelamento.test.js`: cada status no destino da spec, com a marca de check-in preservada e ingressos de outro evento intactos; rascunho e cancelado devolvem `false`; duas chamadas simultâneas dão um só `true`; falha provocada no comando dos ingressos mantém o evento publicado; uma chamada disparada enquanto outra transação confirma um ingresso pendente termina com ele `refunded`; uma chamada disparada enquanto outra transação segura o evento e insere um ingresso termina com ele `cancelled`; resposta do gateway vencida depois do cancelamento não muda nada.
+2. Página de gestão e recusas: `POST /organizador/eventos/:id/cancelar`, botão no evento publicado, página do cancelado sem os formulários e `409` ao editar ou publicar. Fecha com `test/f06-gestao.test.js`: o dono cancela e é redirecionado; rascunho e segundo cancelamento recebem `409`; editar e publicar cancelado recebem `409` sem alterar o evento; uma edição disparada enquanto outra transação segura o evento e o cancela recebe `409`; outro organizador recebe `404`, participante `403` e visitante `303`, sem cancelar.
+3. Fluxo entre features por HTTP. Fecha com `test/f06-fluxo.test.js`, teste `F06 passos 12 a 14`: compras pela API com os finais `0003` e `0001`; o teste chama `resolveDue()` ele mesmo, sem o laço de 500 ms (com o fator `0.01` as duas respostas poderiam cair na mesma volta), confirma a segunda com a primeira ainda pendente, cancela, confere vitrine, API, edição, check-in e painel, espera passar o `resolve_at` da primeira, chama `resolveDue()` de novo e confere que ela segue `cancelled`.
