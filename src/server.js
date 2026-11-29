@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import express from 'express';
+import { accounts, loadUser, page, requireRole } from './auth.js';
 import { applySchema } from './db.js';
 import { seed } from './seed.js';
 
@@ -7,16 +8,14 @@ export const app = express();
 
 app.get('/health', (req, res) => res.send('ok'));
 
-app.get('/', (req, res) => {
-  res.send(`<!doctype html>
-<html lang="pt-BR">
-<head><meta charset="utf-8"><title>Catraca</title></head>
-<body>
-<h1>Catraca</h1>
-<p>Nenhum evento publicado</p>
-</body>
-</html>`);
-});
+app.use(express.urlencoded(), loadUser);
+app.use(accounts);
+
+app.get('/', (req, res) => res.send(page(req, 'Catraca', '<p>Nenhum evento publicado</p>')));
+
+// A área de organizador é protegida aqui, pelo prefixo: as rotas dela são registradas depois.
+app.use('/organizador', requireRole('organizer'));
+app.get('/organizador', (req, res) => res.send(page(req, 'Área do organizador', '')));
 
 // A porta só abre depois do schema e da seed: /health respondendo significa produto pronto.
 export async function start(port = 3000) {
