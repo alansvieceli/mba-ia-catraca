@@ -4,11 +4,11 @@
 
 - `main` é a única branch permanente e precisa passar nos gates.
 - Cada feature tem a sua branch, criada a partir da `main`: `feat/F01-nome-curto`. Correções usam `fix/F01-nome-curto`.
-- Integração na `main` só por Pull Request, com **merge commit** (`--no-ff`). Sem squash e sem rebase depois do push: os commits do PR são a prova da ordem do trabalho.
+- Integração na `main` por Pull Request (ver a exceção abaixo), com **merge commit** (`--no-ff`). Sem squash e sem rebase depois do push: os commits do PR são a prova da ordem do trabalho.
 - Commits no padrão Conventional Commits, descrição curta em português: `feat(compra): criar ingresso pendente`.
 - Relatório de avaliação commitado não é alterado; nova avaliação gera arquivo novo.
 
-Exceção: até o harness existir (antes da primeira wave paralela), commits podem ir direto na `main`.
+Exceção: antes da primeira wave paralela não há Pull Request. Os documentos e o harness iniciais foram direto na `main`, e cada feature das waves 1 a 3 tem branch própria, integrada por merge local com `--no-ff`. Da wave paralela em diante, a integração é por Pull Request.
 
 ## Wave em paralelo
 
