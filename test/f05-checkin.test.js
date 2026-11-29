@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import pg from 'pg';
 import { checkIn, checkInMessage } from '../src/checkin.js';
 import { applySchema, pool } from '../src/db.js';
 import { seed } from '../src/seed.js';
@@ -116,9 +117,33 @@ test('pontas e minúsculas são ignoradas; código vazio, ausente, repetido, par
 test('20 chamadas simultâneas com o mesmo código liberam uma entrada só', async () => {
   const id = await newEvent();
   const code = await newTicket(id);
-  // Conexões abertas antes: abertas durante a rajada, as primeiras chamadas terminariam antes das outras.
-  await Promise.all(Array.from({ length: pool.options.max }, () => pool.query('SELECT pg_sleep(0.1)')));
-  const messages = await Promise.all(Array.from({ length: 20 }, () => checkIn(id, code)));
+  const size = pool.options.max;
+  // Abre todas as conexões do pool, uma por chamada simultânea, e anota quem são.
+  const pids = (await Promise.all(Array.from({ length: size }, () =>
+    pool.query('SELECT pg_backend_pid() AS pid, pg_sleep(0.1)')))).map(({ rows }) => rows[0].pid);
+  // Fora do pool, que as chamadas ocupam inteiro.
+  const holder = new pg.Client();
+  const watcher = new pg.Client();
+  await Promise.all([holder.connect(), watcher.connect()]);
+  const waiting = async () => (await watcher.query(
+    `SELECT count(*)::int AS n FROM pg_stat_activity WHERE pid = ANY($1) AND wait_event_type = 'Lock'`,
+    [pids],
+  )).rows[0].n;
+  let attempts;
+  try {
+    // Com a linha do ingresso segura, nenhuma marca é gravada antes de todas as conexões estarem
+    // paradas: sem a trava do evento, todas elas já teriam lido o ingresso ainda sem a marca.
+    await holder.query('BEGIN');
+    await holder.query('SELECT 1 FROM tickets WHERE code = $1 FOR UPDATE', [code]);
+    attempts = Promise.all(Array.from({ length: 20 }, () => checkIn(id, code)));
+    for (let i = 0; i < 200 && (await waiting()) < size; i++) await sleep(25);
+    assert.equal(await waiting(), size, 'as chamadas não ficaram todas esperando');
+    await holder.query('COMMIT');
+  } finally {
+    // Encerrar a conexão desfaz a transação que tenha ficado aberta.
+    await Promise.all([holder.end(), watcher.end()]);
+  }
+  const messages = await attempts;
   assert.equal(messages.filter((m) => m === 'Entrada liberada').length, 1);
   assert.equal(messages.filter((m) => m === 'Ingresso já utilizado').length, 19);
 });

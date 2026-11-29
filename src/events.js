@@ -261,7 +261,8 @@ events.post('/organizador/eventos/:id', owned, async (req, res) => {
 // Responde com a própria página: a mensagem e o painel já atualizado.
 events.post('/organizador/eventos/:id/checkin', owned, async (req, res) => {
   const message = await checkIn(req.event.id, req.body?.codigo);
-  res.send(await managePage(req, req.event, undefined, [], message));
+  // Relido: a situação pode ter mudado enquanto o check-in esperava a trava do evento.
+  res.send(await managePage(req, await loadOwnedEvent(req, req.event.id), undefined, [], message));
 });
 
 events.post('/organizador/eventos/:id/publicar', owned, async (req, res) => {
