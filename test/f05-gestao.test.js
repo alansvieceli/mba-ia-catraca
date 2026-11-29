@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { after, before, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { pool } from '../src/db.js';
 import { resolveDue } from '../src/gateway.js';
 import { start } from '../src/server.js';
@@ -198,4 +199,29 @@ test('em evento cancelado o campo continua, responde "Evento cancelado" e o pain
   const html = await checkin(c1, 'Evento cancelado');
   assertForm(html);
   assertPanel(html, [0, 0, 0, 0, 'R$ 0,00', 3]);
+});
+
+test('cancelado entre a verificação de dono e o check-in: a resposta já traz a situação nova', async () => {
+  const eventId = await newEvent(a, { nome: `Na porta ${run}` });
+  const code = await partnerBuy(eventId);
+  const holder = await pool.connect();
+  let attempt;
+  try {
+    await holder.query('BEGIN');
+    await holder.query(`UPDATE events SET status = 'cancelled' WHERE id = $1`, [eventId]);
+    const { rows: [{ pid }] } = await holder.query('SELECT pg_backend_pid() AS pid');
+    // A verificação de dono ainda vê o evento publicado; o check-in espera a trava.
+    attempt = request(`/organizador/eventos/${eventId}/checkin`, a, { codigo: code });
+    const blocked = async () =>
+      (await pool.query('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [pid])).rowCount > 0;
+    for (let i = 0; i < 200 && !(await blocked()); i++) await sleep(25);
+    assert.equal(await blocked(), true, 'o check-in não está esperando a trava');
+    await holder.query('COMMIT');
+  } finally {
+    await holder.query('ROLLBACK');
+    holder.release();
+  }
+  const html = await (await attempt).text();
+  assert.equal(message(html), 'Evento cancelado');
+  assert.ok(html.includes('<dt>Situação</dt><dd>Cancelado</dd>'), 'a situação mostrada é a anterior');
 });

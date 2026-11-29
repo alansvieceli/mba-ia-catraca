@@ -1,6 +1,7 @@
 // Eventos e vitrine: validação, consultas, verificação de dono e as telas do organizador e públicas.
 import { Router } from 'express';
 import { escapeHtml, page, requireRole, text } from './auth.js';
+import { cancelEvent } from './cancel.js';
 import { checkIn } from './checkin.js';
 import { isId, pool, transaction } from './db.js';
 import { formatBRL, MAX_INT, parseBRL } from './money.js';
@@ -77,12 +78,15 @@ async function createEvent(ownerId, { name, startsAt, location, capacity, priceC
   );
 }
 
-// Grava todos os campos de um evento já verificado por loadOwnedEvent. Devolve false, sem gravar
-// nada, se a nova lotação for menor que as vagas ocupadas.
+// Grava todos os campos de um evento já verificado por loadOwnedEvent e devolve true. Sem gravar
+// nada, devolve false se a nova lotação for menor que as vagas ocupadas, e null se o evento estiver
+// cancelado.
 export async function updateEvent(id, { name, startsAt, location, capacity, priceCents }) {
   return transaction(async (db) => {
-    // A mesma trava da compra: nenhum ingresso entra entre a contagem e a gravação.
-    await db.query('SELECT 1 FROM events WHERE id = $1 FOR UPDATE', [id]);
+    // A mesma trava da compra e do cancelamento: nenhum ingresso entra entre a contagem e a
+    // gravação, e a situação lida aqui não muda até o fim.
+    const { rows: [event] } = await db.query('SELECT status FROM events WHERE id = $1 FOR UPDATE', [id]);
+    if (event.status === 'cancelled') return null;
     if (capacity < (await occupiedSeats(id, db))) return false;
     await db.query(
       `UPDATE events SET name = $2, starts_at = $3, location = $4, capacity = $5, price_cents = $6
@@ -143,6 +147,9 @@ ${rows.join('\n')}
 </table>`;
 }
 
+// A ação que a situação permite; evento cancelado não tem nenhuma.
+const NEXT_ACTION = { draft: ['publicar', 'Publicar'], published: ['cancelar', 'Cancelar evento'] };
+
 // Sem form (o enviado, quando há erro), a edição vem preenchida com o que está gravado.
 async function managePage(req, event, form, errors = [], message) {
   const path = `/organizador/eventos/${event.id}`;
@@ -153,19 +160,20 @@ async function managePage(req, event, form, errors = [], message) {
     lotacao: event.capacity,
     preco: formatBRL(event.price_cents).slice('R$ '.length),
   };
-  const publish = event.status === 'draft'
-    ? `<form method="post" action="${path}/publicar"><button>Publicar</button></form>\n`
-    : '';
+  const [action, label] = NEXT_ACTION[event.status] ?? [];
+  const button = action ? `<form method="post" action="${path}/${action}"><button>${label}</button></form>\n` : '';
+  // Evento cancelado não é editado: no lugar do formulário ficam só os erros.
+  const edit = event.status === 'cancelled'
+    ? errorList(errors)
+    : `<h2>Editar evento</h2>\n${errorList(errors)}${eventForm(path, 'Salvar', form ?? saved)}\n`;
   return page(req, event.name, `<dl>
 <dt>Situação</dt><dd>${STATUS_LABELS[event.status]}</dd>
 ${details(event)}
 <dt>Lotação</dt><dd>${event.capacity}</dd>
 </dl>
-${publish}${checkInBlock(path, message)}
+${button}${checkInBlock(path, message)}
 ${panelBlock(await eventPanel(event.id))}
-<h2>Editar evento</h2>
-${errorList(errors)}${eventForm(path, 'Salvar', form ?? saved)}
-<p><a href="/organizador">Voltar para meus eventos</a></p>`);
+${edit}<p><a href="/organizador">Voltar para meus eventos</a></p>`);
 }
 
 const notFound = (req, res) =>
@@ -249,10 +257,20 @@ events.post('/organizador/eventos', async (req, res) => {
 
 events.get('/organizador/eventos/:id', owned, async (req, res) => res.send(await managePage(req, req.event)));
 
+// Recusa pela situação do evento. Ele é relido porque pode ter mudado depois de owned.
+const refuse = async (req, res, error) =>
+  res.status(409).send(await managePage(req, await loadOwnedEvent(req, req.event.id), undefined, [error]));
+
+const LOCKED = 'Evento cancelado não pode ser alterado';
+
 events.post('/organizador/eventos/:id', owned, async (req, res) => {
+  // Antes da validação: em evento cancelado a recusa não depende do que foi enviado.
+  if (req.event.status === 'cancelled') return refuse(req, res, LOCKED);
   const { form, errors, data } = readEventForm(req.body);
-  if (!errors.length && !(await updateEvent(req.event.id, data))) {
-    errors.push('A lotação não pode ser menor que as vagas ocupadas');
+  if (!errors.length) {
+    const saved = await updateEvent(req.event.id, data);
+    if (saved === null) return refuse(req, res, LOCKED);
+    if (!saved) errors.push('A lotação não pode ser menor que as vagas ocupadas');
   }
   if (errors.length) return res.status(422).send(await managePage(req, req.event, form, errors));
   res.redirect(303, `/organizador/eventos/${req.event.id}`);
@@ -261,11 +279,18 @@ events.post('/organizador/eventos/:id', owned, async (req, res) => {
 // Responde com a própria página: a mensagem e o painel já atualizado.
 events.post('/organizador/eventos/:id/checkin', owned, async (req, res) => {
   const message = await checkIn(req.event.id, req.body?.codigo);
-  res.send(await managePage(req, req.event, undefined, [], message));
+  // Relido: a situação pode ter mudado enquanto o check-in esperava a trava do evento.
+  res.send(await managePage(req, await loadOwnedEvent(req, req.event.id), undefined, [], message));
 });
 
 events.post('/organizador/eventos/:id/publicar', owned, async (req, res) => {
+  if (req.event.status === 'cancelled') return refuse(req, res, LOCKED);
   // Só rascunho muda: publicado fica como está e cancelado não volta.
   await pool.query(`UPDATE events SET status = 'published' WHERE id = $1 AND status = 'draft'`, [req.event.id]);
+  res.redirect(303, `/organizador/eventos/${req.event.id}`);
+});
+
+events.post('/organizador/eventos/:id/cancelar', owned, async (req, res) => {
+  if (!(await cancelEvent(req.event.id))) return refuse(req, res, 'Só evento publicado pode ser cancelado');
   res.redirect(303, `/organizador/eventos/${req.event.id}`);
 });
