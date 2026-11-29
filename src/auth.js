@@ -78,7 +78,7 @@ export const requireRole = (role) => (req, res, next) => {
 };
 
 // Campo ausente, repetido (chega como lista) ou com byte nulo (o banco recusa) vale como vazio.
-const text = (value) => (typeof value === 'string' && !value.includes('\0') ? value : '');
+export const text = (value) => (typeof value === 'string' && !value.includes('\0') ? value : '');
 const normalizeEmail = (value) => text(value).trim().toLowerCase();
 // O teto de tamanho evita estourar o índice único do banco.
 const isEmail = (email) => email.length <= 254 && /^[^@\s]+@[^@\s]+$/.test(email);
