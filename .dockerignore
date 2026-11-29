@@ -1,0 +1,7 @@
+# Entra na imagem só o que está listado aqui.
+*
+!package.json
+!package-lock.json
+!src
+!db
+!test
