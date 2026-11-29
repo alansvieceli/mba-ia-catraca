@@ -1,8 +1,10 @@
 // Eventos e vitrine: validação, consultas, verificação de dono e as telas do organizador e públicas.
 import { Router } from 'express';
 import { escapeHtml, page, requireRole, text } from './auth.js';
+import { checkIn } from './checkin.js';
 import { isId, pool, transaction } from './db.js';
 import { formatBRL, MAX_INT, parseBRL } from './money.js';
+import { eventPanel } from './panel.js';
 import { availableSeats, occupiedSeats, purchase } from './tickets.js';
 
 // As datas são lidas e exibidas no deslocamento fixo -03:00.
@@ -114,8 +116,32 @@ const details = (event) => `<dt>Data</dt><dd>${formatDateTime(event.starts_at)}<
 <dt>Local</dt><dd>${escapeHtml(event.location)}</dd>
 <dt>Preço</dt><dd>${formatBRL(event.price_cents)}</dd>`;
 
+// A mensagem (só na resposta do check-in) e cada linha do painel ocupam uma linha do HTML.
+function checkInBlock(path, message) {
+  return `<h2>Check-in</h2>
+${message ? `<p id="checkin-resultado">${message}</p>\n` : ''}<form method="post" action="${path}/checkin">
+<p><label>Código do ingresso <input name="codigo" autocomplete="off" required></label></p>
+<button>Fazer check-in</button>
+</form>`;
+}
+
+function panelBlock(panel) {
+  const rows = [
+    ['Confirmados', panel.confirmed],
+    ['Pendentes', panel.pending],
+    ['Check-ins', panel.checkedIns],
+    ['Vagas disponíveis', panel.availableSeats],
+    ['Receita', formatBRL(panel.revenueCents)],
+    ['Estornados', panel.refunded],
+  ].map(([label, value]) => `<tr><th>${label}</th><td>${value}</td></tr>`);
+  return `<h2>Painel</h2>
+<table id="painel">
+${rows.join('\n')}
+</table>`;
+}
+
 // Sem form (o enviado, quando há erro), a edição vem preenchida com o que está gravado.
-function managePage(req, event, form, errors = []) {
+async function managePage(req, event, form, errors = [], message) {
   const path = `/organizador/eventos/${event.id}`;
   const saved = {
     nome: event.name,
@@ -132,7 +158,9 @@ function managePage(req, event, form, errors = []) {
 ${details(event)}
 <dt>Lotação</dt><dd>${event.capacity}</dd>
 </dl>
-${publish}<h2>Editar evento</h2>
+${publish}${checkInBlock(path, message)}
+${panelBlock(await eventPanel(event.id))}
+<h2>Editar evento</h2>
 ${errorList(errors)}${eventForm(path, 'Salvar', form ?? saved)}
 <p><a href="/organizador">Voltar para meus eventos</a></p>`);
 }
@@ -216,15 +244,21 @@ events.post('/organizador/eventos', async (req, res) => {
   res.redirect(303, `/organizador/eventos/${id}`);
 });
 
-events.get('/organizador/eventos/:id', owned, (req, res) => res.send(managePage(req, req.event)));
+events.get('/organizador/eventos/:id', owned, async (req, res) => res.send(await managePage(req, req.event)));
 
 events.post('/organizador/eventos/:id', owned, async (req, res) => {
   const { form, errors, data } = readEventForm(req.body);
   if (!errors.length && !(await updateEvent(req.event.id, data))) {
     errors.push('A lotação não pode ser menor que as vagas ocupadas');
   }
-  if (errors.length) return res.status(422).send(managePage(req, req.event, form, errors));
+  if (errors.length) return res.status(422).send(await managePage(req, req.event, form, errors));
   res.redirect(303, `/organizador/eventos/${req.event.id}`);
+});
+
+// Responde com a própria página: a mensagem e o painel já atualizado.
+events.post('/organizador/eventos/:id/checkin', owned, async (req, res) => {
+  const message = await checkIn(req.event.id, req.body?.codigo);
+  res.send(await managePage(req, req.event, undefined, [], message));
 });
 
 events.post('/organizador/eventos/:id/publicar', owned, async (req, res) => {
