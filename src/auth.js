@@ -51,7 +51,7 @@ export const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) =>
 export function page(req, title, body) {
   const nav = req.user
     ? `<span>${escapeHtml(req.user.name)}</span>
-<form method="post" action="/sair"><button>Sair</button></form>`
+${req.user.role === 'organizer' ? '<a href="/organizador">Meus eventos</a>\n' : ''}<form method="post" action="/sair"><button>Sair</button></form>`
     : `<a href="/entrar">Entrar</a>
 <a href="/cadastro">Criar conta</a>`;
   return `<!doctype html>
@@ -78,7 +78,7 @@ export const requireRole = (role) => (req, res, next) => {
 };
 
 // Campo ausente, repetido (chega como lista) ou com byte nulo (o banco recusa) vale como vazio.
-const text = (value) => (typeof value === 'string' && !value.includes('\0') ? value : '');
+export const text = (value) => (typeof value === 'string' && !value.includes('\0') ? value : '');
 const normalizeEmail = (value) => text(value).trim().toLowerCase();
 // O teto de tamanho evita estourar o índice único do banco.
 const isEmail = (email) => email.length <= 254 && /^[^@\s]+@[^@\s]+$/.test(email);
@@ -134,13 +134,19 @@ accounts.post('/entrar', async (req, res) => {
   if (!password || !user || !(await verifyPassword(password, user.password_hash))) {
     return res.status(401).send(loginPage(req, 'E-mail ou senha inválidos'));
   }
+  // O cookie novo substitui o anterior: sem apagar a sessão dele, "Sair" não teria como revogá-la.
+  const previous = sessionToken(req);
+  if (previous) await deleteSession(previous);
   res.cookie('sid', await createSession(user.id), COOKIE);
   res.redirect(303, user.role === 'organizer' ? '/organizador' : '/');
 });
 
 accounts.post('/sair', async (req, res) => {
   const token = sessionToken(req);
-  if (token) await deleteSession(token);
-  res.clearCookie('sid', COOKIE);
+  // Um POST vindo de outro site chega sem o cookie (SameSite=Lax) e não pode apagá-lo no navegador.
+  if (token) {
+    await deleteSession(token);
+    res.clearCookie('sid', COOKIE);
+  }
   res.redirect(303, '/');
 });

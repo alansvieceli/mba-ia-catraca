@@ -39,6 +39,8 @@ SQL() { docker compose exec -T db psql -U postgres -tAc "$1"; }
 | IT-14 | Participante não acessa a área de organizador | `curl -s -c $T/s -o /dev/null -d 'email=participante@catraca.local&senha=catraca123' $WEB/entrar; for p in /organizador /organizador/eventos/1; do for m in GET POST; do curl -s -b $T/s -X $m -o /dev/null -w "$m $p %{http_code}\n" $WEB$p; done; done` | quatro linhas com `403` |
 | IT-15 | Nome com HTML sai escapado | `curl -s -o /dev/null --data-urlencode 'nome=<b>x</b>' --data-urlencode "email=$E3" -d 'senha=segredo123' $WEB/cadastro; curl -s -c $T/h3 -o /dev/null --data-urlencode "email=$E3" -d 'senha=segredo123' $WEB/entrar; curl -s -b $T/h3 -o $T/p3 $WEB/; grep -c '&lt;b&gt;x&lt;/b&gt;' $T/p3; grep -c '<b>x</b>' $T/p3` | contagem ≥ 1 e depois `0` |
 | IT-16 | Derrubar e subir mantém as contas da seed, sem duplicar | `npm run down && npm run up; SQL "select count(*) from users where email like '%@catraca.local'"; curl -s -o /dev/null -w '%{http_code}\n' -d 'email=organizador.a@catraca.local&senha=catraca123' $WEB/entrar` | subida sem erro; `3`; `303` |
+| IT-17 | Nova entrada no mesmo navegador revoga a sessão anterior; entrada errada a mantém | `curl -s -c $T/r -o /dev/null -d 'email=organizador.a@catraca.local&senha=catraca123' $WEB/entrar; cp $T/r $T/r1; curl -s -b $T/r -c $T/r -o /dev/null -w '%{http_code}\n' -d 'email=participante@catraca.local&senha=errada' $WEB/entrar; curl -s -b $T/r1 -o /dev/null -w '%{http_code}\n' $WEB/organizador; curl -s -b $T/r -c $T/r -o /dev/null -w '%{http_code} %{redirect_url}\n' -d 'email=participante@catraca.local&senha=catraca123' $WEB/entrar; curl -s -b $T/r1 -o /dev/null -w '%{http_code} %{redirect_url}\n' $WEB/organizador; curl -s -b $T/r -o /dev/null -w '%{http_code}\n' $WEB/organizador` | `401`; `200`; `303 http://localhost:3000/`; `303 http://localhost:3000/entrar`; `403` |
+| IT-18 | Sair sem cookie não envia cookie | `curl -s -D $T/h -X POST -o /dev/null -w '%{http_code} %{redirect_url}\n' $WEB/sair; grep -ci '^set-cookie' $T/h` | `303 http://localhost:3000/`; `0` |
 
 Nas células da tabela, `\|` representa o caractere `|` (escape do Markdown): ao copiar do texto bruto, remover a barra invertida.
 
@@ -50,7 +52,7 @@ F01 não consome outra feature; os critérios cross-feature que a envolvem ficam
 |---|---|
 | F01.1 | IT-01, IT-02, IT-03, IT-04, IT-06, IT-15 |
 | F01.2 | IT-05 |
-| F01.3 | IT-07, IT-08, IT-09 |
+| F01.3 | IT-07, IT-08, IT-09, IT-17, IT-18 |
 | F01.4 | IT-10, IT-16 |
 | F01.5 | IT-11, IT-12 |
 | F01.6 | IT-13, IT-14 |

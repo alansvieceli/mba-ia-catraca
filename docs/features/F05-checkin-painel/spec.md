@@ -1,6 +1,6 @@
 # Spec: F05 Check-in e painel
 
-Critérios F05.1 a F05.7 do [PRD](../../prd.md). F05 consome da [F02](../F02-eventos/spec.md) a página de gestão, `loadOwnedEvent`, a situação do evento e `formatBRL`, e da [F03](../F03-compra/spec.md) o ingresso (`code`, `status`, `price_cents`, `channel`, `checked_in_at`) e `availableSeats`. A restrição da área de organizador por papel vem da [F01](../F01-contas/spec.md). F05 não consome a F04 nem a F06.
+Critérios F05.1 a F05.7 do [PRD](../../prd.md). F05 consome da [F02](../F02-eventos/spec.md) a página de gestão, `loadOwnedEvent`, a situação do evento e `formatBRL`, e da [F03](../F03-compra/spec.md) o ingresso (`code`, `status`, `price_cents`, `channel`, `checked_in_at`) e `availableSeats`. A restrição por papel e a verificação de dono chegam com a página de gestão da F02: F05 acrescenta rotas sob esse caminho e não consome a F01 diretamente. F05 não consome a F04 nem a F06.
 
 ## Decisões técnicas
 

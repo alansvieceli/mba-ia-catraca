@@ -12,7 +12,7 @@ Rodar na raiz do clone (ou da worktree), em Linux, macOS ou WSL. No Windows, git
 | `npm run down` | Derruba os containers que a subida iniciou; o volume do banco é mantido |
 | `npm run gates` | Roda `scripts/check-artifacts.mjs` no host e depois os testes (`node --test`) em container, com banco próprio e descartável |
 
-Os gates falham com artefato inconsistente, teste falhando, pulado (`skip`) ou `todo`, arquivo `*.test.js` de `test/` sem teste nem suíte, teste com mais de 60 s ou execução dos testes com mais de 600 s.
+Os gates falham com artefato inconsistente (inclusive feature `concluida` apontando relatório não commitado, com reprovação ou sem algum item do contrato daquele commit), teste falhando, pulado (`skip`) ou `todo`, arquivo `*.test.js` de `test/` sem teste nem suíte, teste com mais de 60 s ou execução dos testes com mais de 600 s.
 
 Contas da seed (senha `catraca123`): `organizador.a@catraca.local`, `organizador.b@catraca.local`, `participante@catraca.local`. Chave de parceiro padrão: `catraca-parceiro-dev` (a variável `PARTNER_API_KEY` sobrescreve).
 
@@ -75,13 +75,13 @@ Cada feature é avaliada contra o seu contrato por um agente de contexto separad
 ### Quem orquestra
 
 1. Com a árvore limpa, anota o commit a avaliar (`git rev-parse HEAD`).
-2. Chama o avaliador passando só quatro informações: feature, caminho do contrato, hash do commit e caminho do relatório. Pedido modelo: `Avalie F0N contra docs/features/F0N-nome/contrato.md no commit <hash>, seguindo a seção Avaliação do AGENTS.md; crie docs/features/F0N-nome/avaliacao-NN.md e commite só esse arquivo.` Nada de resumo, justificativa ou histórico da implementação.
+2. Chama o avaliador passando quatro informações sobre a avaliação: feature, caminho do contrato, hash do commit e caminho do relatório. Pedido modelo: `Avalie F0N contra docs/features/F0N-nome/contrato.md no commit <hash>, seguindo a seção Avaliação do AGENTS.md; crie docs/features/F0N-nome/avaliacao-NN.md e commite só esse arquivo.` Podem acompanhar o pedido instruções de ambiente (onde e como rodar os comandos) e de segurança (o que não tocar). Nada de resumo, justificativa ou histórico da implementação.
 3. Depois de cada relatório, atualiza `docs/estado.json` em commit próprio (`chore(estado): ...`): `status` `concluida` (veredito geral aprovado) ou `reprovada`, e `relatorio` com o caminho do mais recente. Antes do primeiro relatório: `pendente` e `null`.
 4. Se reprovado: o implementador corrige na mesma branch (`fix(F0N): ...`) e outro avaliador novo gera o relatório de número seguinte, repetindo todos os itens. O ciclo acaba quando o relatório mais recente aprova tudo.
 
 ### Avaliador
 
-Entradas: as quatro informações recebidas e os arquivos versionados no commit avaliado. Anotações locais fora do git, conversas e justificativas do implementador não são entrada. Relatórios anteriores não dispensam item algum. Não altere código, testes, spec, contrato nem estado: problema encontrado vira reprovação com evidência.
+Entradas: as quatro informações recebidas e os arquivos versionados no commit avaliado; instruções de ambiente e de segurança, se vierem, valem para a execução. Anotações locais fora do git, conversas e justificativas do implementador não são entrada. Relatórios anteriores não dispensam item algum. Não altere código, testes, spec, contrato nem estado: problema encontrado vira reprovação com evidência.
 
 1. Confira: `git status --porcelain` vazio, `git rev-parse HEAD` igual ao hash recebido, caminho do relatório ainda inexistente e porta 3000 livre (`curl -s -m 3 http://localhost:3000` falha). Se algo divergir, pare e informe, sem escrever relatório.
 2. `npm run gates`: registre o código de saída e o resumo. Gates falhando reprovam o veredito geral; siga com os itens.
@@ -89,8 +89,8 @@ Entradas: as quatro informações recebidas e os arquivos versionados no commit 
 4. Leia os pré-requisitos do contrato, rode o preparo e execute **todos** os itens, em ordem, como estão escritos, no mesmo shell bash. Se a ferramenta não mantém variáveis e funções entre comandos, grave preparo e itens em um script fora do repositório e execute-o com `bash`. Nas tabelas, `\|` significa `|`. Dê tempo suficiente aos itens que esperam o gateway.
 5. Compare cada saída com a coluna "Esperado". O veredito é `APROVADO` ou `REPROVADO`; item não executado, executável só com alteração do comando ou com resultado parcial é `REPROVADO`, com o motivo.
 6. `npm run down`, também quando algo falhar.
-7. Escreva o relatório no caminho recebido, conforme o modelo. A evidência é o que você observou (comando, saída, status HTTP, valor), não uma paráfrase do esperado. Troque caminhos da máquina por `<clone>` ou `<tmp>`.
-8. Antes do commit: `grep -nE '/[m]nt/|/[h]ome/|/[U]sers/|[A-Z]:\\' <relatório>` sem resultado e `git status --porcelain` listando só o relatório.
+7. Escreva o relatório no caminho recebido, conforme o modelo. A evidência é o que você observou, não uma paráfrase do esperado: cada item, aprovado ou não, tem em "Evidências" um bloco com o comando executado e o trecho da saída (status HTTP, valor, mensagem) que sustenta o veredito. Item não executado traz o motivo no lugar da saída. Troque caminhos da máquina por `<clone>` ou `<tmp>`.
+8. Antes do commit: `grep -nE '(^|[^A-Za-z0-9\])[A-Za-z]:[\/]|[/](mnt|home|Users)/' <relatório>` sem resultado e `git status --porcelain` listando só o relatório.
 9. `git add <relatório>` e `git commit -m "docs(F0N): avaliação NN"`, sem emoji nem coautoria. Sem `--amend` e sem push.
 10. Confira: `git show --name-only --format= HEAD` lista só o relatório, `git rev-parse HEAD^` é o commit avaliado e `git status --porcelain` está vazio. Responda com o veredito geral e o caminho do relatório.
 
@@ -117,14 +117,20 @@ Arquivo `docs/features/F0N-nome/avaliacao-NN.md` (`NN` com dois dígitos: `01`, 
 
 | Item | Veredito | Evidência |
 |---|---|---|
-| IT-01 | APROVADO | <comando e trecho decisivo da saída> |
+| IT-01 | APROVADO | <valor observado que decide o veredito> |
 
 ## Evidências
 
+Um bloco `### IT-NN` para cada item da tabela.
+
 ### IT-01
 
+```bash
+<comando executado>
+```
+
 ```text
-<saída completa, quando não couber na célula>
+<trecho da saída observada>
 ```
 
 ## Resultado

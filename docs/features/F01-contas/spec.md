@@ -8,7 +8,7 @@ Critérios F01.1 a F01.6 do [PRD](../../prd.md). F01 não consome outra feature.
 |---|---|---|
 | Base | Node 24, JavaScript ESM, Express 5, `pg`, PostgreSQL 17. HTML renderizado no servidor, formulários, sem JavaScript no cliente. | Poucas peças; telas verificáveis por `curl`. |
 | Senha | `scrypt` de `node:crypto`, parâmetros padrão, sal aleatório de 16 bytes por conta, chave de 64 bytes, gravada como `scrypt$<sal em hex>$<chave em hex>`. Comparação com `timingSafeEqual`. | Sem dependência nova. |
-| Sessão | Token aleatório de 32 bytes (hex) gravado na tabela `sessions`. Cada entrada cria um token novo; sair apaga a linha. | A sessão é revogada no servidor e sobrevive a reinício do app. |
+| Sessão | Token aleatório de 32 bytes (hex) gravado na tabela `sessions`. Cada entrada cria um token novo e, se a requisição trouxer o cookie de uma sessão anterior, apaga essa sessão; sair apaga a linha. | A sessão é revogada no servidor, inclusive a substituída por uma nova entrada no mesmo navegador, e sobrevive a reinício do app. |
 | Cookie | `sid`, com `HttpOnly`, `SameSite=Lax` e `Path=/`. Sem `Secure`, porque o produto roda em HTTP local. | O script da página não lê o token; o navegador não envia o cookie em POST vindo de outro site. |
 | Papéis | `participant` ou `organizer`, em `users.role`. O cadastro grava `participant` como valor fixo no servidor e ignora qualquer papel enviado na requisição. Contas `organizer` vêm da seed. | O brief proíbe cadastro de organizador pelo produto. |
 | E-mail | Espaços nas pontas removidos e letras em minúsculas, no cadastro e na entrada. Unicidade pela restrição `UNIQUE` do banco (violação vira a mensagem de e-mail já cadastrado). | Evita conta duplicada, inclusive em cadastros simultâneos. |
@@ -58,12 +58,12 @@ As tabelas e a seed fazem parte da base do produto (comando de subida) e já nas
 | `GET /cadastro` | todos | Formulário com os campos `nome`, `email` e `senha`. |
 | `POST /cadastro` | todos | Válido: cria participante e responde `303` para `/entrar`. E-mail existente: `422` com "E-mail já cadastrado". Campo faltando ou e-mail mal formado: `422` com "Preencha nome, e-mail válido e senha". Nos dois erros nada é criado. |
 | `GET /entrar` | todos | Formulário com os campos `email` e `senha`. |
-| `POST /entrar` | todos | Credencial certa: cria a sessão, envia o cookie e responde `303` para `/organizador` (organizador) ou `/` (participante). Errada (e-mail desconhecido ou senha errada) ou com campo ausente ou que não chegue como texto (ex.: repetido): `401` com "E-mail ou senha inválidos", sem cookie. |
-| `POST /sair` | todos | Apaga a sessão, expira o cookie e responde `303` para `/`. |
+| `POST /entrar` | todos | Credencial certa: apaga a sessão do cookie recebido, se houver, cria a nova, envia o cookie e responde `303` para `/organizador` (organizador) ou `/` (participante). Errada (e-mail desconhecido ou senha errada) ou com campo ausente ou que não chegue como texto (ex.: repetido): `401` com "E-mail ou senha inválidos", sem cookie. |
+| `POST /sair` | todos | Com o cookie de sessão: apaga a sessão e expira o cookie. Sem ele: não envia cookie algum (um POST vindo de outro site chega sem o cookie e não pode apagá-lo). Nos dois casos responde `303` para `/`. |
 | `GET /organizador` | organizador | `200` com a página inicial da área de organizador (a F02 acrescenta a lista de eventos). |
-| qualquer `/organizador/*` | organizador | Visitante: `303` para `/entrar`. Participante: `403`. |
+| qualquer `/organizador/*` | organizador | Visitante: `303` para `/entrar`. Participante: `403`. Exceção: requisição ilegível (corpo grande demais, charset ou compressão não aceitos) é recusada na leitura, antes da restrição, com o `4xx` genérico, sem dado e sem alteração. |
 
-O cabeçalho comum das páginas mostra, para visitante, os links "Entrar" e "Criar conta"; com sessão, o nome do usuário e o botão "Sair" (formulário com `action="/sair"`).
+O cabeçalho comum das páginas mostra, para visitante, os links "Entrar" e "Criar conta"; com sessão, o nome do usuário e o botão "Sair" (formulário com `action="/sair"`); com sessão de organizador, também o link "Meus eventos" para `/organizador`.
 
 ## Regras cobertas
 

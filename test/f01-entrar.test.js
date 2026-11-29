@@ -80,6 +80,32 @@ test('o cabeçalho mostra os links ao visitante e o nome e o botão Sair a quem 
   assert.doesNotMatch(logged, /href="\/entrar"/);
 });
 
+test('só o organizador tem no cabeçalho o link para a área de organizador', async () => {
+  const header = async (user) => {
+    const cookie = (await login(`${user}@catraca.local`)).headers.get('set-cookie').split(';')[0];
+    return (await (await request('/', { cookie })).text()).split('</header>')[0];
+  };
+  assert.match(await header('organizador.a'), /<a href="\/organizador">Meus eventos<\/a>/);
+  assert.doesNotMatch(await header('participante'), /href="\/organizador"/);
+  assert.doesNotMatch(await (await request('/')).text(), /href="\/organizador"/);
+});
+
+test('entrar de novo no mesmo navegador invalida a sessão anterior', async () => {
+  const first = (await login('organizador.a@catraca.local')).headers.get('set-cookie').split(';')[0];
+  const fields = { email: 'participante@catraca.local', senha: 'errada' };
+  assert.equal((await post('/entrar', fields, { cookie: first })).status, 401);
+  assert.equal((await request('/organizador', { cookie: first })).status, 200, 'entrada errada mantém a sessão');
+
+  const again = await post('/entrar', { ...fields, senha: 'catraca123' }, { cookie: first });
+  assert.equal(again.status, 303);
+  const second = again.headers.get('set-cookie').split(';')[0];
+  assert.equal((await request('/organizador', { cookie: second })).status, 403);
+
+  const old = await request('/organizador', { cookie: first });
+  assert.equal(old.status, 303);
+  assert.equal(old.headers.get('location'), '/entrar');
+});
+
 test('depois de sair, o cookie antigo deixa de valer', async () => {
   const cookie = (await login('organizador.a@catraca.local')).headers.get('set-cookie').split(';')[0];
   assert.equal((await request('/organizador', { cookie })).status, 200);
@@ -94,8 +120,10 @@ test('depois de sair, o cookie antigo deixa de valer', async () => {
   assert.equal(old.headers.get('location'), '/entrar');
 });
 
-test('sair sem sessão também redireciona', async () => {
+// O navegador não manda o cookie em POST vindo de outro site: a resposta não pode apagá-lo.
+test('sair sem sessão redireciona e não mexe no cookie', async () => {
   const res = await post('/sair', {});
   assert.equal(res.status, 303);
   assert.equal(res.headers.get('location'), '/');
+  assert.equal(res.headers.get('set-cookie'), null);
 });

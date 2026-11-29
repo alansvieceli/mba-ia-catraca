@@ -1,6 +1,6 @@
 # Spec: F06 Cancelamento
 
-Critérios F06.1 a F06.7 do [PRD](../../prd.md). F06 consome da [F02](../F02-eventos/spec.md) a situação do evento, a vitrine, a página de gestão e `loadOwnedEvent`; da [F03](../F03-compra/spec.md) o ingresso, o gateway e `availableSeats`; os efeitos aparecem na API da [F04](../F04-api-parceiros/spec.md) e no check-in e painel da [F05](../F05-checkin-painel/spec.md). A restrição da área de organizador por papel vem da [F01](../F01-contas/spec.md).
+Critérios F06.1 a F06.7 do [PRD](../../prd.md). F06 consome da [F02](../F02-eventos/spec.md) a situação do evento, a vitrine, a página de gestão e `loadOwnedEvent`; da [F03](../F03-compra/spec.md) o ingresso, o gateway e `availableSeats`; os efeitos aparecem na API da [F04](../F04-api-parceiros/spec.md) e no check-in e painel da [F05](../F05-checkin-painel/spec.md). A restrição por papel e a verificação de dono chegam com a página de gestão da F02: F06 acrescenta rotas sob esse caminho e não consome a F01 diretamente.
 
 ## Decisões técnicas
 

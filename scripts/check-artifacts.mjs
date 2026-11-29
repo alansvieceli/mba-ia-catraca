@@ -136,6 +136,28 @@ for (const { id, pasta, status, relatorio } of state) {
     // Relatório ainda não commitado não conta como o mais recente.
     const newer = committed.filter((p) => p.startsWith(`${pasta}/`) && number(p) > number(relatorio));
     check(newer.length === 0, `${at}: há relatório mais recente que ${relatorio}: ${newer.join(', ')}`);
+    // Concluída exige relatório já commitado (o commit do estado vem depois) que aprove tudo.
+    if (status === 'concluida' && !committed.includes(relatorio)) {
+      errors.push(`${at}: concluida exige relatório commitado: ${relatorio}`);
+    } else if (status === 'concluida') {
+      const report = read(relatorio);
+      const verdicts = report.match(/^- Veredito geral:.*$/gm) ?? [];
+      const results = rows(section(report, 'Itens'), /^IT-\d+$/);
+      // Vale o contrato do commit do relatório: item acrescentado depois cabe à avaliação seguinte.
+      const commit = git('log', '--format=%h', '--', relatorio).at(-1);
+      const contract = git('show', `${commit}:${pasta}/contrato.md`).join('\n');
+      const required = rows(section(contract, 'Itens'), /^IT-\d+$/).map(([item]) => item);
+      const missing = required.filter((item) => !results.some(([found]) => found === item));
+      check(
+        verdicts.length > 0 &&
+          verdicts.every((line) => line.trim() === '- Veredito geral: APROVADO') &&
+          required.length > 0 &&
+          missing.length === 0 &&
+          results.every(([, verdict]) => verdict === 'APROVADO'),
+        `${at}: concluida exige veredito geral e todos os itens do contrato APROVADO: ${relatorio}` +
+          (missing.length > 0 ? ` (sem resultado: ${missing.join(', ')})` : ''),
+      );
+    }
   }
 }
 
