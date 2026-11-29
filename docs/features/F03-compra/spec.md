@@ -27,7 +27,7 @@ Critérios F03.1 a F03.13 do [PRD](../../prd.md). F03 consome da [F01](../F01-co
 
 `src/gateway.js` expõe `gatewayDecision(cardNumber, factor)`, que devolve `{ result, delayMs }` (`factor` assume o valor de `GATEWAY_DELAY_FACTOR`), `resolveDue()`, uma volta do laço, e `startGateway()`, chamada no boot do app.
 
-A F05 lê os ingressos por `code` e `event_id` e grava `checked_in_at`. A F06 muda a situação do evento e os status em uma transação que trava a linha do evento; assim nenhuma compra entra depois do cancelamento, e o laço ignora o que deixou de ser pendente.
+A F05 lê os ingressos por `code` e `event_id` e grava `checked_in_at`. A F06 muda a situação do evento e os status em uma transação que trava a linha do evento; assim nenhuma compra entra depois do cancelamento, e o laço ignora o que deixou de ser pendente. Os ingressos mudam em um único comando, `UPDATE tickets SET status = case status when 'confirmed' then 'refunded' else 'cancelled' end WHERE event_id = $1 AND status in ('pending','confirmed')`, porque o laço não trava o evento: com um comando para os confirmados seguido de outro para os pendentes, ele pode confirmar um pendente no meio e deixar ingresso confirmado em evento cancelado.
 
 ## Modelo de dados
 
