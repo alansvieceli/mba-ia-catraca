@@ -4,12 +4,16 @@ import { accounts, loadUser, requireRole } from './auth.js';
 import { applySchema } from './db.js';
 import { events } from './events.js';
 import { startGateway } from './gateway.js';
+import { partner } from './partner.js';
 import { seed } from './seed.js';
 import { tickets } from './tickets.js';
 
 export const app = express();
 
 app.get('/health', (req, res) => res.send('ok'));
+
+// Antes dos leitores de corpo e da sessão: a API de parceiros confere a chave antes de tudo.
+app.use('/api/partner', partner);
 
 app.use(express.urlencoded(), loadUser);
 app.use(accounts);
