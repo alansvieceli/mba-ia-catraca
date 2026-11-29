@@ -207,7 +207,12 @@ test('fluxo do avaliador, passos 2 a 16, com vitrine e API no mesmo evento', asy
   // Passo 11: ninguém além do dono vê o evento.
   const b = await login('organizador.b@catraca.local');
   assert.ok(!(await web('/organizador', b)).html.includes('Show E1'));
-  const data = new RegExp(['Show E1', 'Porão', 'Painel', 'Confirmados', '350,00', c1, t2.code].join('|'));
+  // A data aparece nos dois formatos do produto: o do campo de edição e o exibido na página.
+  const shownStart = e1.fields.inicio.replace(/(\d+)-(\d+)-(\d+)T(.+)/, '$3/$2/$1 $4');
+  const data = new RegExp(
+    ['Show E1', 'Porão', 'Painel', 'Confirmados', '150,00', '350,00', e1.fields.inicio, shownStart,
+      c1, t2.code, t3.code, t4.code].join('|'),
+  );
   const e2 = await publish(b, form('Show E2', '1', '20,00'));
   const [{ id: apiE2 }] = (await listing()).filter((event) => event.name === 'Show E2');
   assert.equal(apiE2, e2.id);
