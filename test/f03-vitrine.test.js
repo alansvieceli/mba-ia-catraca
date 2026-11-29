@@ -90,7 +90,7 @@ test('a compra aparece pendente em "Meus ingressos" e depois confirmada', async 
   assert.equal(ticket.channel, 'web');
   let item = await line(p, ticket.code);
   for (const part of ['<tr>', `Compra ${run}`, 'pendente', '</tr>']) assert.ok(item.includes(part), part);
-  await pool.query('UPDATE tickets SET resolve_at = now() WHERE id = $1', [ticket.id]);
+  await pool.query(`UPDATE tickets SET resolve_at = now() - interval '1 minute' WHERE id = $1`, [ticket.id]);
   await resolveDue();
   item = await line(p, ticket.code);
   assert.ok(item.includes('confirmado') && !item.includes('pendente'));

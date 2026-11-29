@@ -82,12 +82,12 @@ test('o fator multiplica o atraso sorteado, vindo do parâmetro ou do ambiente',
 });
 
 test('resolveDue resolve só o pendente vencido, com o resultado gravado nele', async () => {
-  const confirm = await ticket(-1);
-  const decline = await ticket(-1, { result: 'declined' });
+  const confirm = await ticket(-60);
+  const decline = await ticket(-60, { result: 'declined' });
   const future = await ticket(3600);
   const others = {};
   for (const status of ['confirmed', 'declined', 'cancelled', 'refunded']) {
-    others[status] = await ticket(-1, { status, result: status === 'confirmed' ? 'declined' : 'confirmed' });
+    others[status] = await ticket(-60, { status, result: status === 'confirmed' ? 'declined' : 'confirmed' });
   }
   await resolveDue();
   assert.equal(await statusOf(confirm), 'confirmed');

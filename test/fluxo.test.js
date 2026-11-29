@@ -230,7 +230,6 @@ test('fluxo do avaliador, passos 2 a 16, com vitrine e API no mesmo evento', asy
   assert.equal((await web(e3.path, a)).status, 200);
   process.env.GATEWAY_DELAY_FACTOR = String(CANCELLED_FACTOR);
   const t5 = await bought(e3.id, '0003');
-  const t5BoughtAt = Date.now();
   process.env.GATEWAY_DELAY_FACTOR = String(FACTOR);
   const t6 = await bought(e3.id, '0001');
   await waitFor(() => statusOf(t6), 'confirmed');
@@ -245,8 +244,9 @@ test('fluxo do avaliador, passos 2 a 16, com vitrine e API no mesmo evento', asy
   assert.ok(!(await web(e3.path, a)).html.includes('name="nome"'));
   assert.equal((await web(e3.path, a, { ...e3.fields, preco: '1,00' })).status, 409);
 
-  // Passo 14: os 45 s do fluxo, na escala da compra lenta; a resposta do gateway não muda nada.
-  await sleep(Math.max(0, t5BoughtAt + 45_000 * CANCELLED_FACTOR - Date.now()));
+  // Passo 14: a resposta lenta vence depois do cancelamento e não muda nada. Em vez de esperar, o
+  // prazo vai um minuto para o passado, porque o relógio do banco pode recuar durante a espera.
+  await pool.query(`UPDATE tickets SET resolve_at = now() - interval '1 minute' WHERE id = $1`, [t5.ticketId]);
   await resolveDue();
   assert.equal(await statusOf(t5), 'cancelled');
   assert.equal(await checkIn(a, e3, t6.code), 'Evento cancelado');

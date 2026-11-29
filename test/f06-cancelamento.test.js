@@ -42,7 +42,7 @@ const eventStatus = async (eventId) =>
   (await pool.query('SELECT status FROM events WHERE id = $1', [eventId])).rows[0].status;
 // Antecipa o prazo do gateway dos ingressos dos eventos e roda uma volta do laço.
 async function answer(...eventIds) {
-  await pool.query('UPDATE tickets SET resolve_at = now() WHERE event_id = ANY($1)', [eventIds]);
+  await pool.query(`UPDATE tickets SET resolve_at = now() - interval '1 minute' WHERE event_id = ANY($1)`, [eventIds]);
   await resolveDue();
 }
 
