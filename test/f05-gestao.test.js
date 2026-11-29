@@ -45,7 +45,7 @@ async function newEvent(cookie, changes) {
 
 // Antecipa a resposta do gateway das pendências do evento e a aplica.
 async function answer(eventId) {
-  await pool.query(`UPDATE tickets SET resolve_at = now() WHERE event_id = $1 AND status = 'pending'`, [eventId]);
+  await pool.query(`UPDATE tickets SET resolve_at = now() - interval '1 minute' WHERE event_id = $1 AND status = 'pending'`, [eventId]);
   await resolveDue();
 }
 const partnerBuy = async (eventId, end = '0001') =>

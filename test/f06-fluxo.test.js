@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { after, before, test } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { pool } from '../src/db.js';
 import { resolveDue } from '../src/gateway.js';
 import { start } from '../src/server.js';
@@ -15,8 +14,8 @@ let a;
 
 before(async () => {
   delete process.env.PARTNER_API_KEY;
-  // O atraso dos testes: o cartão 0003 responde em 0,32 a 0,36 s e o 0001, em até 0,04 s.
-  process.env.GATEWAY_DELAY_FACTOR = '0.01';
+  // Atraso longo: nem o resolveDue de outro arquivo de teste, no mesmo banco, responde antes da hora.
+  process.env.GATEWAY_DELAY_FACTOR = '100';
   // Sem o laço de 500 ms: o teste decide quando o gateway responde.
   server = await start(0);
   url = `http://localhost:${server.address().port}`;
@@ -48,13 +47,11 @@ async function api(target, body) {
   return { status: res.status, body: await res.json() };
 }
 
-// Espera o prazo do gateway do ingresso passar, no relógio do banco.
-async function due(ticketId) {
-  const { rows: [{ ms }] } = await pool.query(
-    'SELECT extract(epoch FROM resolve_at - clock_timestamp())::float8 * 1000 AS ms FROM tickets WHERE id = $1',
-    [ticketId],
-  );
-  await sleep(Math.max(0, ms) + 10);
+// Antecipa a resposta do gateway do ingresso e a aplica. O prazo vai um minuto para o passado porque
+// o relógio do banco pode recuar entre um comando e o seguinte.
+async function answer(ticketId) {
+  await pool.query(`UPDATE tickets SET resolve_at = now() - interval '1 minute' WHERE id = $1`, [ticketId]);
+  await resolveDue();
 }
 
 test('F06 passos 12 a 14', async () => {
@@ -71,12 +68,10 @@ test('F06 passos 12 a 14', async () => {
   assert.deepEqual([await listed(), await onSale()], [true, true]);
 
   // Passo 12: uma compra com resposta lenta e outra com resposta rápida, e só a rápida respondida.
-  // Daqui ao cancelamento, só o necessário: o prazo da lenta está correndo.
   const slow = await buy('0003');
   const fast = await buy('0001');
   assert.deepEqual([slow.status, fast.status], [202, 202]);
-  await due(fast.body.ticketId);
-  await resolveDue();
+  await answer(fast.body.ticketId);
 
   // Passo 13: o cancelamento vale na própria resposta. Os status abaixo mostram que, ao cancelar,
   // a rápida estava confirmada (virou estornada) e a lenta, pendente (virou cancelada).
@@ -89,8 +84,7 @@ test('F06 passos 12 a 14', async () => {
   assert.equal((await web(`${path}/publicar`, undefined, 'POST')).status, 409);
 
   // Passo 14: a resposta lenta vence depois do cancelamento e não muda nada.
-  await due(slow.body.ticketId);
-  await resolveDue();
+  await answer(slow.body.ticketId);
   assert.deepEqual([await status(slow), await status(fast)], ['cancelled', 'refunded']);
   const html = await (await web(`${path}/checkin`, { codigo: fast.body.code })).text();
   assert.ok(html.includes('<p id="checkin-resultado">Evento cancelado</p>'));
