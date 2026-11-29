@@ -1,0 +1,10 @@
+{
+  "features": [
+    { "id": "F01", "nome": "Contas e acesso", "pasta": "docs/features/F01-contas", "status": "pendente", "relatorio": null },
+    { "id": "F02", "nome": "Eventos e vitrine", "pasta": "docs/features/F02-eventos", "status": "pendente", "relatorio": null },
+    { "id": "F03", "nome": "Compra e gateway", "pasta": "docs/features/F03-compra", "status": "pendente", "relatorio": null },
+    { "id": "F04", "nome": "API de parceiros", "pasta": "docs/features/F04-api-parceiros", "status": "pendente", "relatorio": null },
+    { "id": "F05", "nome": "Check-in e painel", "pasta": "docs/features/F05-checkin-painel", "status": "pendente", "relatorio": null },
+    { "id": "F06", "nome": "Cancelamento", "pasta": "docs/features/F06-cancelamento", "status": "pendente", "relatorio": null }
+  ]
+}
