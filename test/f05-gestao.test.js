@@ -225,3 +225,33 @@ test('cancelado entre a verificação de dono e o check-in: a resposta já traz 
   assert.equal(message(html), 'Evento cancelado');
   assert.ok(html.includes('<dt>Situação</dt><dd>Cancelado</dd>'), 'a situação mostrada é a anterior');
 });
+
+// A resposta de um POST deixa o endereço da ação na barra do navegador (R04).
+test('abrir o endereço de uma ação leva o dono à gestão, sem agir e sem mostrar nada a outros', async () => {
+  const draft = (await request('/organizador/eventos', a, form({ nome: `Barra ${run}` }))).headers.get('location');
+  const eventId = await newEvent(a, { nome: `Barra ${run}` });
+  const published = `/organizador/eventos/${eventId}`;
+  // Confirmado: se o GET fizesse o check-in, a marca apareceria.
+  const code = await partnerBuy(eventId);
+  await answer(eventId);
+  for (const base of [draft, published]) {
+    for (const action of ['checkin', 'publicar', 'cancelar']) {
+      const target = `${base}/${action}?codigo=${code}`;
+      const owner = await request(target, a);
+      assert.equal(owner.status, 303, target);
+      assert.equal(owner.headers.get('location'), base, target);
+      for (const [cookie, status] of [[b, 404], [participant, 403], [null, 303]]) {
+        const res = await request(target, cookie);
+        assert.equal(res.status, status, target);
+        if (status === 303) assert.equal(res.headers.get('location'), '/entrar', target);
+        assert.ok(!(await res.text()).includes(run), `${status} ${target}`);
+      }
+    }
+  }
+  for (const [base, label] of [[draft, 'Rascunho'], [published, 'Publicado']]) {
+    const res = await request(base, a);
+    assert.equal(res.status, 200, base);
+    assert.ok((await res.text()).includes(`<dt>Situação</dt><dd>${label}</dd>`), `${base}: ${label}`);
+  }
+  assert.equal(await marked(code), false);
+});

@@ -263,6 +263,13 @@ const refuse = async (req, res, error) =>
 
 const LOCKED = 'Evento cancelado não pode ser alterado';
 
+// A resposta de um POST fica na barra do navegador: abrir esse endereço leva à gestão, sem agir.
+events.get(
+  ['checkin', 'publicar', 'cancelar'].map((action) => `/organizador/eventos/:id/${action}`),
+  owned,
+  (req, res) => res.redirect(303, `/organizador/eventos/${req.event.id}`),
+);
+
 events.post('/organizador/eventos/:id', owned, async (req, res) => {
   // Antes da validação: em evento cancelado a recusa não depende do que foi enviado.
   if (req.event.status === 'cancelled') return refuse(req, res, LOCKED);
