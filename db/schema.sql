@@ -28,3 +28,22 @@ CREATE TABLE IF NOT EXISTS events (
   status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'cancelled')),
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- gateway_result e resolve_at guardam a resposta do gateway simulado: a pendência sobrevive a reinício.
+CREATE TABLE IF NOT EXISTS tickets (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  event_id integer NOT NULL REFERENCES events(id),
+  user_id integer REFERENCES users(id),
+  buyer_email text,
+  channel text NOT NULL CHECK (channel IN ('web', 'partner')),
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'confirmed', 'declined', 'cancelled', 'refunded')),
+  code text NOT NULL UNIQUE,
+  price_cents integer NOT NULL CHECK (price_cents > 0),
+  gateway_result text NOT NULL CHECK (gateway_result IN ('confirmed', 'declined')),
+  resolve_at timestamptz NOT NULL,
+  checked_in_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  -- Compra da vitrine é de uma conta; a de parceiro, de nenhuma.
+  CHECK ((channel = 'web') = (user_id IS NOT NULL))
+);
