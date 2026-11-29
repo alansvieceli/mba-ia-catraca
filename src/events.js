@@ -135,7 +135,7 @@ ${errorList(errors)}${eventForm(path, 'Salvar', form ?? saved)}
 const notFound = (req, res) =>
   res.status(404).send(page(req, 'Evento não encontrado', '<p><a href="/">Ver a vitrine</a></p>'));
 
-// Verifica o dono antes de qualquer leitura do corpo ou ação; deixa o evento em req.event.
+// Verifica o dono antes de usar os campos enviados ou agir; deixa o evento em req.event.
 async function owned(req, res, next) {
   req.event = await loadOwnedEvent(req, req.params.id);
   if (!req.event) return notFound(req, res);

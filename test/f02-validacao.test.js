@@ -24,6 +24,7 @@ test('preço no formato brasileiro é convertido em centavos exatos', () => {
 test('preço zero, negativo, com ponto decimal, mal formado ou grande demais é rejeitado', () => {
   const invalid = [
     '0', '0,00', '-5', 'abc', '150.00', '10,999', '', '   ', '1,', ',50', '1.50,00', '15.00,0', '1 500',
+    '0.001', '0.500', '01.500', '00.001,00',
     'R$ 10', '1e3', '21474836,48', '999999999,00', '9'.repeat(400), undefined,
   ];
   for (const text of invalid) assert.equal(parseBRL(text), null, String(text));

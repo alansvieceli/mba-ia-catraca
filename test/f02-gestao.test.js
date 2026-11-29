@@ -166,3 +166,19 @@ test('publicar não altera evento cancelado', async () => {
   await request(`${path}/publicar`, a, undefined, 'POST');
   assert.equal((await row()).status, 'cancelled');
 });
+
+// O corpo é lido antes das rotas: o erro não pode variar com quem envia nem citar o evento.
+test('corpo grande demais recebe o mesmo erro, sem dado do evento, seja quem for', async () => {
+  const before = await row();
+  const answers = [];
+  for (const cookie of [a, b, participant, undefined]) {
+    const res = await request(path, cookie, { nome: 'x'.repeat(200_000) });
+    answers.push([res.status, await res.text()]);
+  }
+  for (const [status, body] of answers) {
+    assert.equal(status, 413);
+    assert.equal(body, answers[0][1]);
+    assert.ok(!body.includes(run));
+  }
+  assert.deepEqual(await row(), before);
+});

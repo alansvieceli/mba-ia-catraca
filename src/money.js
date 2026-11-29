@@ -1,6 +1,7 @@
 // Dinheiro em centavos inteiros; texto em reais no formato brasileiro.
 
-const BRL = /^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$/;
+// O grupo de milhar não começa com zero: "0.500" é ambíguo (meio real ou quinhentos?) e é recusado.
+const BRL = /^(\d+|[1-9]\d{0,2}(\.\d{3})+)(,\d{1,2})?$/;
 // Teto da coluna integer do banco.
 export const MAX_INT = 2147483647;
 

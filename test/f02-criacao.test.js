@@ -110,3 +110,12 @@ test('cada organizador lista só os próprios eventos', async () => {
   assert.ok(listB.includes(`DoB ${run}`));
   assert.ok(!listB.includes(`Criado ${run}`));
 });
+
+test('cada linha da lista do organizador tem link para a gestão, data e situação', async () => {
+  const [event] = await named(`Criado ${run}`);
+  const list = await (await request('/organizador', a)).text();
+  const item = list.split('\n').find((line) => line.includes(`Criado ${run}`));
+  for (const part of [`href="/organizador/eventos/${event.id}"`, '10/03/2099 21:00', 'Rascunho']) {
+    assert.ok(item.includes(part), part);
+  }
+});

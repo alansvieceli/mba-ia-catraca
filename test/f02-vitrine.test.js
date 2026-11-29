@@ -97,13 +97,23 @@ test('evento publicado continua na vitrine depois que a data passa', async () =>
   assert.equal(await status(`/eventos/${id}`), 200);
 });
 
-test('a lista de publicados sai por data de início', async () => {
-  const later = await create({ nome: `Depois ${run}`, inicio: '2098-02-01T10:00' });
-  const sooner = await create({ nome: `Antes ${run}`, inicio: '2098-01-01T10:00' });
-  await publish(later);
-  await publish(sooner);
-  const ids = (await listPublishedEvents()).map((e) => e.id).filter((id) => id === later || id === sooner);
-  assert.deepEqual(ids, [sooner, later]);
+test('vitrine e lista do organizador saem por data de início', async () => {
+  // Criados fora de ordem (meio, último, primeiro): a ordem de criação não passa por ordem de data.
+  const dates = { Meio: '2098-02-01T10:00', Ultimo: '2098-03-01T10:00', Primeiro: '2098-01-01T10:00' };
+  const ids = {};
+  for (const [name, inicio] of Object.entries(dates)) {
+    ids[name] = await create({ nome: `${name} ${run}`, inicio });
+    await publish(ids[name]);
+  }
+  const expected = [ids.Primeiro, ids.Meio, ids.Ultimo];
+  const only = (list) => list.filter((id) => expected.includes(id));
+  assert.deepEqual(only((await listPublishedEvents()).map((e) => e.id)), expected);
+  const screens = { '/': /href="\/eventos\/(\d+)"/g, '/organizador': /href="\/organizador\/eventos\/(\d+)"/g };
+  for (const [path, link] of Object.entries(screens)) {
+    const html = await text(path, a);
+    assert.deepEqual(only([...html.matchAll(link)].map((m) => Number(m[1]))), expected, path);
+  }
+  assert.ok(line(await text('/organizador', a), `Meio ${run}`).includes('Publicado'));
 });
 
 test('id inexistente ou mal formado responde 404', async () => {
