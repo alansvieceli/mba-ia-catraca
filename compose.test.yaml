@@ -16,7 +16,24 @@ services:
   test:
     build: .
     init: true
-    command: ["node", "--test", "--test-reporter=tap"]
+    # O código de saída do Node não acusa teste pulado, "todo" nem arquivo sem teste: o resumo é
+    # conferido aqui. --test-timeout limita cada teste e timeout limita a execução inteira, inclusive
+    # quando um temporizador esquecido mantém o processo aberto. --test-force-exit fica de fora: em
+    # arquivos com muitos testes ele descartava resultados.
+    command:
+      - sh
+      - -c
+      - |
+        timeout 600 node --test --test-timeout=60000 \
+          --test-reporter=tap --test-reporter-destination=stdout \
+          --test-reporter=tap --test-reporter-destination=/tmp/tap || exit
+        for l in '# pass [1-9][0-9]*' '# skipped 0' '# todo 0'; do
+          grep -qx "$$l" /tmp/tap || { echo "gates: resumo sem '$$l'"; exit 1; }
+        done
+        # Suíte pulada não entra em "# skipped"; arquivo sem teste conta como aprovado.
+        if grep -E '^ *(not )?ok .* # (SKIP|TODO)|^ok [0-9]+ - test/.*\.test\.[cm]?js$$' /tmp/tap; then
+          echo 'gates: teste pulado, marcado como todo ou arquivo sem teste'; exit 1
+        fi
     environment:
       PGHOST: db
       PGUSER: postgres

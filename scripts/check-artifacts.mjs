@@ -21,7 +21,14 @@ const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).split('
 
 const prd = read('docs/prd.md');
 const features = [...prd.matchAll(/^### (F\d{2}) — /gm)].map((m) => m[1]);
-const criteria = [...section(prd, 'Critérios de aceite').matchAll(/^- (F\d{2}\.\d+|XF-\d+) (.*)/gm)];
+const CRITERION = /^- (F\d{2}\.\d+|XF-\d+) (.*)/;
+const criteria = [];
+// Linha fora do formato é erro: ignorada, ela escaparia das checagens abaixo.
+for (const line of section(prd, 'Critérios de aceite').split('\n').slice(1)) {
+  const match = line.match(CRITERION);
+  if (match) criteria.push(match);
+  else check(!line.trim() || line.startsWith('### '), `docs/prd.md: linha fora do formato de critério: ${line}`);
+}
 check(features.length > 0, 'docs/prd.md: nenhuma feature "### F0N — Nome"');
 for (const feature of features) {
   check(criteria.some(([, id]) => id.startsWith(`${feature}.`)), `docs/prd.md: ${feature} sem critério de aceite`);
@@ -38,8 +45,13 @@ const crossEdges = new Map(
   criteria.filter(([, id]) => id.startsWith('XF'))
     .map(([, id, text]) => [id, text.match(/^\((F\d{2})→(F\d{2})\)/)?.slice(1) ?? []]),
 );
-const edges = rows(section(prd, 'Grafo de dependências'), /^F\d{2}$/);
+const graph = section(prd, 'Grafo de dependências');
+const edges = rows(graph, /^F\d{2}$/);
 check(edges.length > 0, 'docs/prd.md: grafo de dependências vazio');
+// As duas primeiras linhas da tabela são o cabeçalho e o separador.
+for (const line of graph.split('\n').filter((l) => l.includes('|')).slice(2)) {
+  check(/^\|\s*F\d{2}\s*\|/.test(line), `docs/prd.md: linha do grafo fora do formato: ${line}`);
+}
 for (const [from, to, , cell = ''] of edges) {
   const ids = cell.match(/XF-\d+/g) ?? [];
   check(ids.length > 0, `docs/prd.md: aresta ${from}→${to} sem critério XF`);
@@ -91,6 +103,13 @@ for (const path of new Set(candidates.filter((p) => REPORT.test(p)))) {
   const commits = git('log', '--format=%h', '--', path).length;
   check(commits <= 1, `${path}: ${commits} commits no histórico; relatório commitado não pode mudar`);
   if (commits > 0) committed.push(path);
+}
+// A mudança ainda sem commit, na cópia de trabalho ou no índice, também reprova.
+const uncommitted = [[], ['--cached']].flatMap((mode) =>
+  git('diff', ...mode, '--name-only', '--no-renames', 'HEAD', '--', 'docs/features'),
+);
+for (const path of new Set(uncommitted)) {
+  check(!committed.includes(path), `${path}: relatório commitado alterado ou apagado sem commit`);
 }
 
 // 6. O estado lista as features do PRD, com caminhos existentes e o relatório de maior número.
