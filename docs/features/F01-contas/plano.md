@@ -1,6 +1,6 @@
 # Plano: F01 Contas e acesso
 
-Parte da base já pronta: comando de subida, tabelas `users` e `sessions`, seed e gates. Decisões na [spec](spec.md). Os testes usam `node --test`, fazem requisições HTTP ao app com o banco de teste e rodam com `npm run gates`.
+Parte da base já pronta: comando de subida, tabelas `users` e `sessions`, seed e gates. Decisões na [spec](spec.md). Os testes usam `node --test` com o banco de teste e rodam com `npm run gates`; os das etapas 2 a 4 fazem requisições HTTP ao app.
 
 ## Etapas
 

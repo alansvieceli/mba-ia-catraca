@@ -12,7 +12,7 @@ Critérios F01.1 a F01.6 do [PRD](../../prd.md). F01 não consome outra feature.
 | Cookie | `sid`, com `HttpOnly`, `SameSite=Lax` e `Path=/`. Sem `Secure`, porque o produto roda em HTTP local. | O script da página não lê o token; o navegador não envia o cookie em POST vindo de outro site. |
 | Papéis | `participant` ou `organizer`, em `users.role`. O cadastro grava `participant` como valor fixo no servidor e ignora qualquer papel enviado na requisição. Contas `organizer` vêm da seed. | O brief proíbe cadastro de organizador pelo produto. |
 | E-mail | Espaços nas pontas removidos e letras em minúsculas, no cadastro e na entrada. Unicidade pela restrição `UNIQUE` do banco (violação vira a mensagem de e-mail já cadastrado). | Evita conta duplicada, inclusive em cadastros simultâneos. |
-| Validação | Cadastro exige `nome`, `email` e `senha` como texto não vazio; o e-mail precisa casar com `^[^@\s]+@[^@\s]+$`. | Entrada externa é conferida no servidor. |
+| Validação | Cadastro exige `nome`, `email` e `senha` como texto não vazio (o nome é gravado sem espaços nas pontas); o e-mail precisa casar com `^[^@\s]+@[^@\s]+$` e ter no máximo 254 caracteres. Campo com byte nulo vale como ausente, no cadastro e na entrada. | Entrada externa é conferida no servidor; o banco recusa byte nulo e valor grande demais para o índice de e-mail. |
 | Saída HTML | Todo dado de usuário passa por uma função de escape antes de entrar na página. | Evita injeção de HTML. |
 | Limitações | A sessão não expira por tempo; não há tamanho mínimo de senha nem limite de tentativas de entrada. | O brief não pede; o produto só roda localmente. |
 
@@ -58,7 +58,7 @@ As tabelas e a seed fazem parte da base do produto (comando de subida) e já nas
 | `GET /cadastro` | todos | Formulário com os campos `nome`, `email` e `senha`. |
 | `POST /cadastro` | todos | Válido: cria participante e responde `303` para `/entrar`. E-mail existente: `422` com "E-mail já cadastrado". Campo faltando ou e-mail mal formado: `422` com "Preencha nome, e-mail válido e senha". Nos dois erros nada é criado. |
 | `GET /entrar` | todos | Formulário com os campos `email` e `senha`. |
-| `POST /entrar` | todos | Credencial certa: cria a sessão, envia o cookie e responde `303` para `/organizador` (organizador) ou `/` (participante). Errada (e-mail desconhecido ou senha errada): `401` com "E-mail ou senha inválidos", sem cookie. |
+| `POST /entrar` | todos | Credencial certa: cria a sessão, envia o cookie e responde `303` para `/organizador` (organizador) ou `/` (participante). Errada (e-mail desconhecido ou senha errada) ou com campo ausente ou que não chegue como texto (ex.: repetido): `401` com "E-mail ou senha inválidos", sem cookie. |
 | `POST /sair` | todos | Apaga a sessão, expira o cookie e responde `303` para `/`. |
 | `GET /organizador` | organizador | `200` com a página inicial da área de organizador (a F02 acrescenta a lista de eventos). |
 | qualquer `/organizador/*` | organizador | Visitante: `303` para `/entrar`. Participante: `403`. |
