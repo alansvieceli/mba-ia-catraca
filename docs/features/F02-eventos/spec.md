@@ -8,7 +8,7 @@ Critérios F02.1 a F02.9 do [PRD](../../prd.md). F02 consome da [F01](../F01-con
 |---|---|---|
 | Dono | `events.owner_id` recebe `req.user.id` na criação. Campo de dono ou de situação enviado na requisição é ignorado. | O dono e a situação são definidos pelo servidor. |
 | Situação | `events.status`: `draft`, `published` ou `cancelled`, com rótulos "Rascunho", "Publicado" e "Cancelado". Todo evento nasce `draft`. Publicar é um `UPDATE` que só altera linha em `draft`. | R02. A ação de cancelar é da F06. |
-| Preço | Texto em reais no formato brasileiro, sem espaços nas pontas, casando com `^(\d+\|\d{1,3}(\.\d{3})+)(,\d{1,2})?$` (`150`, `150,00`, `1.500,5`). Convertido para centavos inteiros, sem ponto flutuante, entre 1 e 2147483647. `150.00` é rejeitado. | Evita ler o ponto como vírgula e erro de arredondamento. |
+| Preço | Texto em reais no formato brasileiro que, depois de remover os espaços das pontas, casa com `^(\d+\|\d{1,3}(\.\d{3})+)(,\d{1,2})?$` (`150`, `150,00`, `1.500,5`). Convertido para centavos inteiros, sem ponto flutuante, entre 1 e 2147483647. `150.00` é rejeitado. | Evita ler o ponto como vírgula e erro de arredondamento. |
 | Exibição de preço | `R$ 1.500,00`, com espaço comum (U+0020) depois de `R$`. | Mesmo texto em todas as telas e verificável por `grep`. |
 | Lotação | Texto casando com `^\d+$`, entre 1 e 2147483647. | R01; o teto é o do tipo `integer`. |
 | Data e hora | Campo `datetime-local` (`AAAA-MM-DDTHH:MM`), interpretado e exibido no deslocamento fixo `-03:00`; exibição `DD/MM/AAAA HH:MM`. Data inexistente (ex.: 30/02) é rejeitada. O instante precisa ser posterior ao momento da requisição, na criação e em toda edição. | R01. O brief deixa o fuso livre. |
@@ -26,6 +26,7 @@ Critérios F02.1 a F02.9 do [PRD](../../prd.md). F02 consome da [F01](../F01-con
 - `loadOwnedEvent(req, id)`: a linha de `events` do organizador logado, ou `null` (a rota responde `404`). F05 e F06 usam nas rotas sob `/organizador/eventos/:id`.
 - `listPublishedEvents()`: eventos `published`, por data de início. Usada na vitrine e pela F04.
 - `findPublishedEvent(id)`: o evento `published`, ou `null`. Usada na página pública e disponível para F03 e F04.
+- `updateEvent(id, dados)`: a função de edição. Grava todos os campos já validados (`name`, `startsAt`, `location`, `capacity`, `priceCents`) de um evento já verificado por `loadOwnedEvent`. É nela que a F03 verifica a lotação.
 
 `src/money.js` expõe `parseBRL(texto)` (centavos, ou `null` se inválido) e `formatBRL(centavos)`.
 
@@ -55,7 +56,7 @@ Todas as rotas sob `/organizador` já exigem papel de organizador (F01): visitan
 
 | Método e caminho | Quem | Comportamento |
 |---|---|---|
-| `GET /` | todos | Vitrine: nome, data, local e preço de cada evento publicado, com link para `/eventos/:id`. Sem eventos: "Nenhum evento publicado". |
+| `GET /` | todos | Vitrine: nome, data, local e preço de cada evento publicado, com link para `/eventos/:id`; cada evento é um `<li>` escrito em uma única linha do HTML. Sem eventos: "Nenhum evento publicado". |
 | `GET /eventos/:id` | todos | Evento publicado: `200` com nome, data, local e preço. Rascunho, cancelado ou inexistente: `404`. |
 | `GET /organizador` | organizador | Lista só dos próprios eventos, com nome, data, situação e link para a gestão, e o link "Novo evento". |
 | `GET /organizador/eventos/novo` | organizador | Formulário de criação. |
