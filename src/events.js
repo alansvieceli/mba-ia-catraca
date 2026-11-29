@@ -1,8 +1,9 @@
 // Eventos e vitrine: validação, consultas, verificação de dono e as telas do organizador e públicas.
 import { Router } from 'express';
-import { escapeHtml, page, text } from './auth.js';
-import { pool } from './db.js';
+import { escapeHtml, page, requireRole, text } from './auth.js';
+import { isId, pool, transaction } from './db.js';
 import { formatBRL, MAX_INT, parseBRL } from './money.js';
+import { availableSeats, occupiedSeats, purchase } from './tickets.js';
 
 // As datas são lidas e exibidas no deslocamento fixo -03:00.
 const OFFSET_MS = 3 * 60 * 60 * 1000;
@@ -42,9 +43,6 @@ export function readEventForm(body) {
   return { form, errors, data };
 }
 
-// Id de evento: só dígitos, dentro do inteiro do banco.
-const isId = (id) => /^\d+$/.test(id) && Number(id) <= MAX_INT;
-
 async function findOne(sql, params) {
   const { rows } = await pool.query(sql, params);
   return rows[0] ?? null;
@@ -74,13 +72,20 @@ async function createEvent(ownerId, { name, startsAt, location, capacity, priceC
   );
 }
 
-// Grava todos os campos de um evento já verificado por loadOwnedEvent.
+// Grava todos os campos de um evento já verificado por loadOwnedEvent. Devolve false, sem gravar
+// nada, se a nova lotação for menor que as vagas ocupadas.
 export async function updateEvent(id, { name, startsAt, location, capacity, priceCents }) {
-  await pool.query(
-    `UPDATE events SET name = $2, starts_at = $3, location = $4, capacity = $5, price_cents = $6
-     WHERE id = $1`,
-    [id, name, startsAt, location, capacity, priceCents],
-  );
+  return transaction(async (db) => {
+    // A mesma trava da compra: nenhum ingresso entra entre a contagem e a gravação.
+    await db.query('SELECT 1 FROM events WHERE id = $1 FOR UPDATE', [id]);
+    if (capacity < (await occupiedSeats(id, db))) return false;
+    await db.query(
+      `UPDATE events SET name = $2, starts_at = $3, location = $4, capacity = $5, price_cents = $6
+       WHERE id = $1`,
+      [id, name, startsAt, location, capacity, priceCents],
+    );
+    return true;
+  });
 }
 
 const STATUS_LABELS = { draft: 'Rascunho', published: 'Publicado', cancelled: 'Cancelado' };
@@ -135,6 +140,20 @@ ${errorList(errors)}${eventForm(path, 'Salvar', form ?? saved)}
 const notFound = (req, res) =>
   res.status(404).send(page(req, 'Evento não encontrado', '<p><a href="/">Ver a vitrine</a></p>'));
 
+// Sem vaga, o aviso vale para qualquer pessoa; com vaga, só o participante recebe o formulário.
+function buyBlock(user, event, seats) {
+  if (seats <= 0) return '<p>Ingressos esgotados</p>';
+  if (!user) return '<p><a href="/entrar">Entrar para comprar</a></p>';
+  if (user.role !== 'participant') return '<p>Só participantes compram ingressos</p>';
+  return `<form method="post" action="/eventos/${event.id}/comprar">
+<p><label>Número do cartão (16 dígitos) <input name="cartao" inputmode="numeric" autocomplete="cc-number" required></label></p>
+<button>Comprar ingresso</button>
+</form>`;
+}
+
+const publicPage = (req, event, seats, errors = []) =>
+  page(req, event.name, `<dl>\n${details(event)}\n</dl>\n${errorList(errors)}${buyBlock(req.user, event, seats)}`);
+
 // Verifica o dono antes de usar os campos enviados ou agir; deixa o evento em req.event.
 async function owned(req, res, next) {
   req.event = await loadOwnedEvent(req, req.params.id);
@@ -158,7 +177,24 @@ events.get('/', async (req, res) => {
 events.get('/eventos/:id', async (req, res) => {
   const event = await findPublishedEvent(req.params.id);
   if (!event) return notFound(req, res);
-  res.send(page(req, event.name, `<dl>\n${details(event)}\n</dl>`));
+  res.send(publicPage(req, event, await availableSeats(event.id)));
+});
+
+events.post('/eventos/:id/comprar', requireRole('participant'), async (req, res) => {
+  // Evento fora da vitrine responde 404 antes de qualquer outra coisa: não há página dele a mostrar.
+  const event = await findPublishedEvent(req.params.id);
+  if (!event) return notFound(req, res);
+  const { error } = await purchase({
+    eventId: event.id,
+    cardNumber: text(req.body?.cartao).replaceAll(' ', ''),
+    channel: 'web',
+    userId: req.user.id,
+  });
+  if (!error) return res.redirect(303, '/meus-ingressos');
+  if (error === 'sold_out') return res.status(409).send(publicPage(req, event, 0));
+  // Cancelado entre a consulta acima e a compra.
+  if (error === 'event_not_available') return notFound(req, res);
+  res.status(422).send(publicPage(req, event, await availableSeats(event.id), ['Informe um cartão com 16 dígitos']));
 });
 
 events.get('/organizador', async (req, res) => {
@@ -184,8 +220,10 @@ events.get('/organizador/eventos/:id', owned, (req, res) => res.send(managePage(
 
 events.post('/organizador/eventos/:id', owned, async (req, res) => {
   const { form, errors, data } = readEventForm(req.body);
+  if (!errors.length && !(await updateEvent(req.event.id, data))) {
+    errors.push('A lotação não pode ser menor que as vagas ocupadas');
+  }
   if (errors.length) return res.status(422).send(managePage(req, req.event, form, errors));
-  await updateEvent(req.event.id, data);
   res.redirect(303, `/organizador/eventos/${req.event.id}`);
 });
 

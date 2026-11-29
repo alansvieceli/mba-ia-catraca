@@ -24,6 +24,7 @@ Critérios F03.1 a F03.13 do [PRD](../../prd.md). F03 consome da [F01](../F01-co
 
 - `purchase({ eventId, cardNumber, channel, userId = null, buyerEmail = null })`: devolve `{ ticket }` (linha de `tickets`, com `status = 'pending'`) ou `{ error }`, com `error` igual a `invalid_request` (cartão que não casa com `^\d{16}$`), `event_not_available` (evento inexistente, `id` que não seja inteiro válido, rascunho ou cancelado) ou `sold_out`, verificados nesta ordem. Nos três erros nada é criado. `channel` é `web` (com `userId`) ou `partner` (sem `userId`, com `buyerEmail`). Quem chama valida o que é seu (a F04 valida o corpo e o e-mail).
 - `availableSeats(eventId, db = pool)`: lotação menos os ingressos `pending` e `confirmed`; `0` para evento cancelado ou inexistente. Recebe um `id` de evento válido. Usada pela vitrine, pela F04 e pela F05.
+- `occupiedSeats(eventId, db = pool)`: quantos ingressos `pending` e `confirmed` o evento tem. Usada por `availableSeats` e pela verificação de lotação em `updateEvent` (F02), que passa a devolver `true` quando grava e `false`, sem gravar nada, quando a nova lotação é menor que as vagas ocupadas.
 
 `src/gateway.js` expõe `gatewayDecision(cardNumber, factor)`, que devolve `{ result, delayMs }` (`factor` assume o valor de `GATEWAY_DELAY_FACTOR`), `resolveDue()`, uma volta do laço, e `startGateway()`, chamada no boot do app.
 
@@ -38,7 +39,7 @@ Em `db/schema.sql`, idempotente. A seed não cria ingressos.
 | `tickets` | `id` | `integer generated always as identity`, chave primária |
 | `tickets` | `event_id` | `integer not null references events(id)` |
 | `tickets` | `user_id` | `integer references users(id)`; preenchido na vitrine, nulo na API |
-| `tickets` | `buyer_email` | `text`; informado pelo parceiro, nulo na vitrine; não vincula o ingresso a conta |
+| `tickets` | `buyer_email` | `text`; registro do comprador informado pelo parceiro (F04), já que a compra pela API não tem conta; nulo na vitrine; não vincula o ingresso a conta e nenhuma tela ou rota o devolve |
 | `tickets` | `channel` | `text not null check (channel in ('web','partner'))` |
 | `tickets` | `status` | `text not null default 'pending' check (status in ('pending','confirmed','declined','cancelled','refunded'))` |
 | `tickets` | `code` | `text not null unique` |
@@ -63,7 +64,7 @@ Restrição da tabela: `check ((channel = 'web') = (user_id is not null))`.
 | Método e caminho | Quem | Comportamento |
 |---|---|---|
 | `GET /eventos/:id` | todos | Página da F02 (só evento publicado) acrescida da compra. Sem vaga, para qualquer pessoa: "Ingressos esgotados", sem formulário. Com vaga: participante vê o formulário (`action="/eventos/:id/comprar"`, campo `cartao`); visitante vê o link "Entrar para comprar" (`/entrar`); organizador vê "Só participantes compram ingressos". A disponibilidade é calculada a cada requisição. |
-| `POST /eventos/:id/comprar` | participante | Visitante: `303` para `/entrar`. Organizador: `403`. Remove todos os espaços de `cartao` e chama `purchase()` com `channel: 'web'`. Sucesso: `303` para `/meus-ingressos`. Cartão inválido, ausente ou repetido: `422` com "Informe um cartão com 16 dígitos". Evento não disponível: `404`. Sem vaga: `409` com "Ingressos esgotados". Outros campos enviados são ignorados. |
+| `POST /eventos/:id/comprar` | participante | Visitante: `303` para `/entrar`. Organizador: `403`. Remove todos os espaços de `cartao` e chama `purchase()` com `channel: 'web'`. Sucesso: `303` para `/meus-ingressos`. Cartão inválido, ausente ou repetido: `422` com "Informe um cartão com 16 dígitos". Evento não disponível: `404`, mesmo com cartão inválido (não há página do evento para devolver). Sem vaga: `409` com "Ingressos esgotados". Outros campos enviados são ignorados. |
 | `GET /meus-ingressos` | participante | Só os ingressos com `user_id` do participante logado, do mais novo ao mais antigo, em qualquer status. Cada ingresso é um `<tr>` escrito em uma única linha do HTML, com nome do evento, rótulo do status e código. Sem ingressos: "Você ainda não tem ingressos". Visitante: `303` para `/entrar`; organizador: `403`. |
 | `POST /organizador/eventos/:id` | dono | Edição da F02 com a verificação de lotação: abaixo das vagas ocupadas, `422` com "A lotação não pode ser menor que as vagas ocupadas"; nada muda. Igual ou acima, grava. |
 
