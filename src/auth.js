@@ -51,7 +51,8 @@ export const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) =>
 export function page(req, title, body) {
   const nav = req.user
     ? `<span>${escapeHtml(req.user.name)}</span>
-${req.user.role === 'organizer' ? '<a href="/organizador">Meus eventos</a>\n' : ''}<form method="post" action="/sair"><button>Sair</button></form>`
+${req.user.role === 'organizer' ? '<a href="/organizador">Meus eventos</a>' : '<a href="/meus-ingressos">Meus ingressos</a>'}
+<form method="post" action="/sair"><button>Sair</button></form>`
     : `<a href="/entrar">Entrar</a>
 <a href="/cadastro">Criar conta</a>`;
   return `<!doctype html>
