@@ -8,13 +8,13 @@ Critérios F02.1 a F02.9 do [PRD](../../prd.md). F02 consome da [F01](../F01-con
 |---|---|---|
 | Dono | `events.owner_id` recebe `req.user.id` na criação. Campo de dono ou de situação enviado na requisição é ignorado. | O dono e a situação são definidos pelo servidor. |
 | Situação | `events.status`: `draft`, `published` ou `cancelled`, com rótulos "Rascunho", "Publicado" e "Cancelado". Todo evento nasce `draft`. Publicar é um `UPDATE` que só altera linha em `draft`. | R02. A ação de cancelar é da F06. |
-| Preço | Texto em reais no formato brasileiro que, depois de remover os espaços das pontas, casa com `^(\d+\|\d{1,3}(\.\d{3})+)(,\d{1,2})?$` (`150`, `150,00`, `1.500,5`). Convertido para centavos inteiros, sem ponto flutuante, entre 1 e 2147483647. `150.00` é rejeitado. | Evita ler o ponto como vírgula e erro de arredondamento. |
+| Preço | Texto em reais no formato brasileiro que, depois de remover os espaços das pontas, casa com `^(\d+\|[1-9]\d{0,2}(\.\d{3})+)(,\d{1,2})?$` (`150`, `150,00`, `1.500,5`). Convertido para centavos inteiros, sem ponto flutuante, entre 1 e 2147483647. `150.00`, `0.500` e `0.001` são rejeitados: o grupo de milhar não começa com zero. | Evita ler o ponto como vírgula e erro de arredondamento. |
 | Exibição de preço | `R$ 1.500,00`, com espaço comum (U+0020) depois de `R$`. | Mesmo texto em todas as telas e verificável por `grep`. |
 | Lotação | Texto casando com `^\d+$`, entre 1 e 2147483647. | R01; o teto é o do tipo `integer`. |
 | Data e hora | Campo `datetime-local` (`AAAA-MM-DDTHH:MM`), interpretado e exibido no deslocamento fixo `-03:00`; exibição `DD/MM/AAAA HH:MM`. Data inexistente (ex.: 30/02) é rejeitada. O instante precisa ser posterior ao momento da requisição, na criação e em toda edição. | R01. O brief deixa o fuso livre. |
 | Nome e local | Texto não vazio depois de remover espaços das pontas. | R01. |
 | Validação | Uma função só, usada na criação e na edição, que devolve todos os erros encontrados. Campo ausente ou repetido (que não chegue como texto) é inválido. | Mesmas regras nas duas ações (F02.7). |
-| Verificação de dono | `loadOwnedEvent(req, id)` busca por `id` **e** `owner_id = req.user.id`. Evento alheio, inexistente ou `id` que não seja inteiro válido resultam na mesma resposta `404`, com página genérica sem dado algum de evento no corpo e no `<title>`. Toda rota `/organizador/eventos/:id` e subcaminhos passa por ela antes de ler o corpo ou agir. | R13 em um ponto só; quem não é dono não distingue evento alheio de inexistente. |
+| Verificação de dono | `loadOwnedEvent(req, id)` busca por `id` **e** `owner_id = req.user.id`. Evento alheio, inexistente ou `id` que não seja inteiro válido resultam na mesma resposta `404`, com página genérica sem dado algum de evento no corpo e no `<title>`. Toda rota `/organizador/eventos/:id` e subcaminhos passa por ela antes de usar os campos enviados ou agir. Requisição que o servidor não consegue ler (ex.: corpo grande demais, charset não suportado) é recusada antes disso com erro `4xx` genérico, sem dado de evento. | R13 em um ponto só; quem não é dono não distingue evento alheio de inexistente. |
 | Vitrine | Só eventos `published`. A data já ter passado não retira o evento. | R02 literal. |
 | Saída HTML | Todo dado de evento passa pela função de escape da página base (F01). | Evita injeção de HTML. |
 | Limitações | Não há exclusão nem despublicação de evento. A redução de lotação abaixo das vagas ocupadas (R03) é verificada pela F03, dona da contagem de vagas, na mesma função de edição. A recusa de editar ou publicar evento cancelado é da F06. | Fronteiras entre features definidas no PRD. |
@@ -58,14 +58,14 @@ Todas as rotas sob `/organizador` já exigem papel de organizador (F01): visitan
 |---|---|---|
 | `GET /` | todos | Vitrine: nome, data, local e preço de cada evento publicado, com link para `/eventos/:id`; cada evento é um `<li>` escrito em uma única linha do HTML. Sem eventos: "Nenhum evento publicado". |
 | `GET /eventos/:id` | todos | Evento publicado: `200` com nome, data, local e preço. Rascunho, cancelado ou inexistente: `404`. |
-| `GET /organizador` | organizador | Lista só dos próprios eventos, com nome, data, situação e link para a gestão, e o link "Novo evento". |
+| `GET /organizador` | organizador | Lista só dos próprios eventos, por data de início, com nome, data, situação e link para a gestão, e o link "Novo evento". |
 | `GET /organizador/eventos/novo` | organizador | Formulário de criação. |
 | `POST /organizador/eventos` | organizador | Válido: cria rascunho e responde `303` para `/organizador/eventos/:id`. Inválido: `422` com as mensagens; nada é criado. |
 | `GET /organizador/eventos/:id` | dono | Página de gestão: dados, situação, formulário de edição preenchido (preço sem o `R$`, ex.: `1.500,00`) e, em rascunho, o botão "Publicar". |
 | `POST /organizador/eventos/:id` | dono | Edição de todos os campos. Válida: grava e responde `303` para a gestão. Inválida: `422` com as mensagens; nada muda. |
 | `POST /organizador/eventos/:id/publicar` | dono | Rascunho vira publicado; já publicado fica como está. Responde `303` para a gestão. |
 
-Nas três últimas rotas, quem não é o dono recebe `404` e nada é alterado.
+Nas três últimas rotas, quem não é o dono recebe `404` e nada é alterado (requisição ilegível: o erro `4xx` genérico da decisão "Verificação de dono").
 
 Mensagens de validação:
 
